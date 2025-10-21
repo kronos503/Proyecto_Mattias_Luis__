@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Control de Inventario - Proyecto SQL Lite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony -->
+    <!-- Application Structure Plan: Un SPA tipo dashboard con cinco secciones: Introducción (Problema/Solución), Panel de KPIs, Explorador de Inventario Interactivo, Visualizaciones de Datos, y un Explorador visual del Esquema de la Base de Datos. Esta estructura fue elegida para primero dar contexto (el 'porqué'), luego una vista general de alto nivel (KPIs), seguida de capacidades de exploración profunda (explorador/gráficos), y finalmente la estructura técnica (esquema). Este flujo guía al usuario del problema de negocio a la solución técnica de forma lógica. -->
+    <!-- Visualization & Content Choices: KPIs (Meta: Informar -> Tarjetas HTML), Lista de Productos (Meta: Organizar -> Tabla HTML Interactiva -> Filtro JS), Desglose por Categoría (Meta: Comparar -> Gráfico de Anillo -> Chart.js), Desglose por Valor (Meta: Comparar -> Gráfico de Barras -> Chart.js), Esquema (Meta: Relaciones -> Diagrama HTML/CSS -> Hover JS). Todas las elecciones evitan SVG/Mermaid y usan interactividad para mejorar la comprensión. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F8F7F4;
+            color: #4A4A4A;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            max-height: 400px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .table-container {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .card {
+            background-color: #FFFFFF;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .schema-table {
+            border: 2px solid #6A994E;
+            border-radius: 8px;
+            padding: 1rem;
+            background-color: white;
+            position: relative;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .schema-line {
+            position: absolute;
+            border-color: #BC4749;
+            z-index: -1;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <!-- Encabezado y Contexto del Proyecto -->
+        <header class="text-center mb-16">
+            <h1 class="text-4xl font-bold tracking-tight text-[#4A4A4A] sm:text-5xl">Panel de Control de Inventario</h1>
+            <p class="mt-4 text-lg text-gray-600">Una solución con SQL Lite para transformar la gestión manual en una operación digital eficiente.</p>
+        </header>
+
+        <!-- Sección de Problema/Solución -->
+        <section class="mb-16">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+                <div class="card p-8">
+                    <h3 class="text-2xl font-bold text-[#BC4749] mb-4">🔴 El Problema: El Caos Manual</h3>
+                    <p class="text-gray-600">La gestión de inventario con métodos manuales (papel o hojas de cálculo) es lenta y propensa a errores. Esto conduce a pérdidas por productos vencidos, quiebres de stock que resultan en ventas perdidas, y una ineficiencia general que consume tiempo valioso.</p>
+                </div>
+                <div class="card p-8">
+                    <h3 class="text-2xl font-bold text-[#6A994E] mb-4">✅ La Solución: Datos Centralizados</h3>
+                    <p class="text-gray-600">Al implementar una base de datos SQL Lite, centralizamos toda la información. Esto permite un control de stock en tiempo real, monitoreo de fechas de vencimiento, y una trazabilidad completa de cada producto, optimizando la toma de decisiones y reduciendo costos.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPIs Principales -->
+        <section id="kpis" class="mb-16">
+             <h2 class="text-3xl font-bold text-center mb-8">Métricas Clave del Inventario</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-center">
+                <div class="card p-6">
+                    <p class="text-4xl font-bold text-[#6A994E]" id="total-productos">0</p>
+                    <p class="text-gray-500 mt-2">Productos Únicos</p>
+                </div>
+                <div class="card p-6">
+                    <p class="text-4xl font-bold text-[#6A994E]" id="total-unidades">0</p>
+                    <p class="text-gray-500 mt-2">Unidades Totales en Stock</p>
+                </div>
+                 <div class="card p-6">
+                    <p class="text-4xl font-bold text-[#6A994E]" id="valor-inventario">₡0</p>
+                    <p class="text-gray-500 mt-2">Valor de Compra del Inventario</p>
+                </div>
+                <div class="card p-6">
+                    <p class="text-4xl font-bold text-[#6A994E]" id="total-categorias">0</p>
+                    <p class="text-gray-500 mt-2">Categorías Activas</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Visualizaciones de Datos -->
+        <section id="visualizations" class="mb-16">
+            <h2 class="text-3xl font-bold text-center mb-8">Análisis Visual del Inventario</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                <div class="card p-6">
+                    <h3 class="text-xl font-semibold text-center mb-4">Distribución de Productos por Categoría</h3>
+                    <div class="chart-container">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+                <div class="card p-6">
+                    <h3 class="text-xl font-semibold text-center mb-4">Valor del Inventario por Categoría</h3>
+                     <div class="chart-container">
+                        <canvas id="valueChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Explorador de Inventario -->
+        <section id="explorer" class="mb-16">
+            <h2 class="text-3xl font-bold text-center mb-8">Explorador de Productos</h2>
+            <div class="card p-6">
+                <input type="text" id="searchInput" class="w-full p-3 border border-gray-300 rounded-lg mb-4" placeholder="Buscar producto por nombre o marca...">
+                <div class="table-container">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 sticky top-0">
+                            <tr>
+                                <th class="p-3 font-semibold">Producto</th>
+                                <th class="p-3 font-semibold">Categoría</th>
+                                <th class="p-3 font-semibold">Cantidad</th>
+                                <th class="p-3 font-semibold">Precio Venta</th>
+                                <th class="p-3 font-semibold">Vencimiento</th>
+                            </tr>
+                        </thead>
+                        <tbody id="productTableBody">
+                            <!-- Filas de productos se insertarán aquí -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Esquema de la Base de Datos -->
+        <section id="schema">
+            <h2 class="text-3xl font-bold text-center mb-8">Esquema de la Base de Datos</h2>
+            <div class="card p-8">
+                 <p class="text-center text-gray-600 mb-8">Este es el diseño conceptual de nuestra base de datos. Muestra cómo las 5 tablas principales se interconectan para crear un sistema de gestión robusto. Las relaciones (1 a Muchos) aseguran la integridad y consistencia de los datos.</p>
+                <div class="relative min-h-[600px] hidden md:block" id="schema-desktop">
+                    <!-- Tablas -->
+                    <div id="cat-tbl" class="schema-table absolute top-0 left-0"><strong>Categorias (PK)</strong></div>
+                    <div id="prov-tbl" class="schema-table absolute top-0 right-0"><strong>Proveedores (PK)</strong></div>
+                    <div id="prod-tbl" class="schema-table absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48"><strong>Productos (PK, FK)</strong></div>
+                    <div id="ent-tbl" class="schema-table absolute bottom-0 left-1/4"><strong>Entradas (PK, FK)</strong></div>
+                    <div id="sal-tbl" class="schema-table absolute bottom-0 right-1/4"><strong>Salidas (PK, FK)</strong></div>
+                </div>
+                 <div class="space-y-4 md:hidden text-center">
+                    <div class="schema-table"><strong>Categorias (PK)</strong></div>
+                    <div class="text-2xl">↓</div>
+                    <div class="schema-table"><strong>Proveedores (PK)</strong></div>
+                    <div class="text-2xl">↓</div>
+                    <div class="schema-table"><strong>Productos (PK, FK)</strong></div>
+                    <div class="text-2xl">↓</div>
+                    <div class="flex justify-around">
+                        <div class="schema-table"><strong>Entradas (PK, FK)</strong></div>
+                        <div class="schema-table"><strong>Salidas (PK, FK)</strong></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DATOS DEL PROYECTO (Extraídos del SQL) ---
+            const categorias = [
+                { id: 1, nombre: 'Snacks', descripcion: 'Papas, galletas, confites' },
+                { id: 2, nombre: 'Bebidas', descripcion: 'Refrescos, jugos, agua' },
+                { id: 3, nombre: 'Lácteos', descripcion: 'Leche, yogurt, queso' },
+                { id: 4, nombre: 'Limpieza', descripcion: 'Detergentes y desinfectantes' },
+                { id: 5, nombre: 'Cuidado Personal', descripcion: 'Jabones, shampoo, pasta dental' },
+                { id: 6, nombre: 'Abarrotes', descripcion: 'Arroz, frijoles, azúcar' },
+                { id: 7, nombre: 'Enlatados', descripcion: 'Conservas y sopas enlatadas' },
+                { id: 8, nombre: 'Panadería', descripcion: 'Pan y productos de repostería' },
+                { id: 9, nombre: 'Mascotas', descripcion: 'Alimentos y accesorios para mascotas' },
+                { id: 10, nombre: 'Otros', descripcion: 'Artículos varios' }
+            ];
+
+            const productos = [
+                { id: 1, nombre: 'Papas Lays Clásicas 100g', marca: 'Lays', cantidad: 40, precio_compra: 400.00, precio_venta: 700.00, vencimiento: '2026-03-10', id_categoria: 1, id_proveedor: 1 },
+                { id: 2, nombre: 'Coca-Cola 600ml', marca: 'Coca-Cola', cantidad: 80, precio_compra: 500.00, precio_venta: 900.00, vencimiento: '2026-01-01', id_categoria: 2, id_proveedor: 2 },
+                { id: 3, nombre: 'Yogurt Dos Pinos Fresa 200g', marca: 'Dos Pinos', cantidad: 50, precio_compra: 350.00, precio_venta: 600.00, vencimiento: '2025-12-05', id_categoria: 3, id_proveedor: 3 },
+                { id: 4, nombre: 'Detergente Ariel 1kg', marca: 'Ariel', cantidad: 25, precio_compra: 1800.00, precio_venta: 2500.00, vencimiento: '2027-06-15', id_categoria: 4, id_proveedor: 4 },
+                { id: 5, nombre: 'Jabón Dove Barra', marca: 'Dove', cantidad: 30, precio_compra: 300.00, precio_venta: 600.00, vencimiento: '2027-08-01', id_categoria: 5, id_proveedor: 5 },
+                { id: 6, nombre: 'Arroz Tio Pelon 1kg', marca: 'Tío Pelón', cantidad: 60, precio_compra: 700.00, precio_venta: 1000.00, vencimiento: '2026-10-01', id_categoria: 6, id_proveedor: 6 },
+                { id: 7, nombre: 'Atún Sardimar 140g', marca: 'Sardimar', cantidad: 35, precio_compra: 900.00, precio_venta: 1300.00, vencimiento: '2027-01-01', id_categoria: 7, id_proveedor: 7 },
+                { id: 8, nombre: 'Pan Bimbo Blanco 400g', marca: 'Bimbo', cantidad: 20, precio_compra: 1200.00, precio_venta: 1500.00, vencimiento: '2025-11-02', id_categoria: 8, id_proveedor: 8 },
+                { id: 9, nombre: 'Croquetas Dog Chow 5kg', marca: 'Dog Chow', cantidad: 10, precio_compra: 7500.00, precio_venta: 10000.00, vencimiento: '2026-09-30', id_categoria: 9, id_proveedor: 9 },
+                { id: 10, nombre: 'Encendedor Bic', marca: 'Bic', cantidad: 30, precio_compra: 300.00, precio_venta: 600.00, vencimiento: '2028-01-01', id_categoria: 10, id_proveedor: 10 }
+            ];
+            
+            // --- LÓGICA DE LA APLICACIÓN ---
+
+            // Función para formatear a moneda local (Colones)
+            const formatCurrency = (value) => new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC' }).format(value);
+
+            // 1. Calcular y mostrar KPIs
+            const totalProductos = productos.length;
+            const totalUnidades = productos.reduce((sum, p) => sum + p.cantidad, 0);
+            const valorInventario = productos.reduce((sum, p) => sum + (p.cantidad * p.precio_compra), 0);
+            const totalCategorias = categorias.length;
+
+            document.getElementById('total-productos').textContent = totalProductos;
+            document.getElementById('total-unidades').textContent = totalUnidades;
+            document.getElementById('valor-inventario').textContent = formatCurrency(valorInventario);
+            document.getElementById('total-categorias').textContent = totalCategorias;
+
+            // 2. Renderizar tabla de productos
+            const productTableBody = document.getElementById('productTableBody');
+            const renderTable = (productsToRender) => {
+                productTableBody.innerHTML = '';
+                if (productsToRender.length === 0) {
+                     productTableBody.innerHTML = '<tr><td colspan="5" class="text-center p-4 text-gray-500">No se encontraron productos.</td></tr>';
+                     return;
+                }
+                productsToRender.forEach(p => {
+                    const categoriaNombre = categorias.find(c => c.id === p.id_categoria)?.nombre || 'N/A';
+                    const row = `
+                        <tr class="border-b hover:bg-gray-50">
+                            <td class="p-3">${p.nombre}</td>
+                            <td class="p-3">${categoriaNombre}</td>
+                            <td class="p-3">${p.cantidad}</td>
+                            <td class="p-3">${formatCurrency(p.precio_venta)}</td>
+                            <td class="p-3">${p.vencimiento}</td>
+                        </tr>
+                    `;
+                    productTableBody.innerHTML += row;
+                });
+            };
+            renderTable(productos);
+
+            // 3. Lógica del buscador
+            const searchInput = document.getElementById('searchInput');
+            searchInput.addEventListener('input', (e) => {
+                const searchTerm = e.target.value.toLowerCase();
+                const filteredProducts = productos.filter(p => 
+                    p.nombre.toLowerCase().includes(searchTerm) ||
+                    p.marca.toLowerCase().includes(searchTerm)
+                );
+                renderTable(filteredProducts);
+            });
+
+            // 4. Lógica de Gráficos
+            const categoryData = categorias.map(c => {
+                const productsInCategory = productos.filter(p => p.id_categoria === c.id);
+                return {
+                    label: c.nombre,
+                    count: productsInCategory.length,
+                    value: productsInCategory.reduce((sum, p) => sum + (p.cantidad * p.precio_compra), 0)
+                };
+            });
+
+            // Gráfico 1: Distribución por Categoría (Anillo)
+            const categoryChartCtx = document.getElementById('categoryChart').getContext('2d');
+            new Chart(categoryChartCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: categoryData.map(d => d.label),
+                    datasets: [{
+                        label: 'Nº de Productos',
+                        data: categoryData.map(d => d.count),
+                        backgroundColor: ['#6A994E', '#A7C957', '#F2E8CF', '#BC4749', '#386641', '#4F772D', '#90A955', '#E5DCC5', '#8A3F3F', '#2C5234'],
+                        borderColor: '#F8F7F4',
+                        borderWidth: 2,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+
+            // Gráfico 2: Valor por Categoría (Barras Horizontales)
+            const valueChartCtx = document.getElementById('valueChart').getContext('2d');
+            new Chart(valueChartCtx, {
+                type: 'bar',
+                data: {
+                    labels: categoryData.map(d => d.label),
+                    datasets: [{
+                        label: 'Valor de Inventario (₡)',
+                        data: categoryData.map(d => d.value),
+                        backgroundColor: '#6A994E',
+                        borderColor: '#5a8241',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                         x: { ticks: { callback: (value) => formatCurrency(value) } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `Valor: ${formatCurrency(context.raw)}`
+                            }
+                        }
+                    }
+                }
+            });
+
+            // 5. Dibujar líneas del esquema
+            const drawLine = (el1, el2, container) => {
+                const rect1 = el1.getBoundingClientRect();
+                const rect2 = el2.getBoundingClientRect();
+                const containerRect = container.getBoundingClientRect();
+
+                const x1 = rect1.left + rect1.width / 2 - containerRect.left;
+                const y1 = rect1.top + rect1.height / 2 - containerRect.top;
+                const x2 = rect2.left + rect2.width / 2 - containerRect.left;
+                const y2 = rect2.top + rect2.height / 2 - containerRect.top;
+
+                const line = document.createElement('div');
+                line.classList.add('schema-line');
+                const length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+                const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+
+                line.style.width = `${length}px`;
+                line.style.borderTop = '2px dashed #BC4749';
+                line.style.transform = `translate(${x1}px, ${y1}px) rotate(${angle}deg)`;
+                line.style.transformOrigin = '0 0';
+                container.appendChild(line);
+            };
+
+            const schemaContainer = document.getElementById('schema-desktop');
+            if (schemaContainer.offsetParent !== null) { // Solo dibujar si está visible
+                 const catTbl = document.getElementById('cat-tbl');
+                 const provTbl = document.getElementById('prov-tbl');
+                 const prodTbl = document.getElementById('prod-tbl');
+                 const entTbl = document.getElementById('ent-tbl');
+                 const salTbl = document.getElementById('sal-tbl');
+
+                 drawLine(catTbl, prodTbl, schemaContainer);
+                 drawLine(provTbl, prodTbl, schemaContainer);
+                 drawLine(prodTbl, entTbl, schemaContainer);
+                 drawLine(prodTbl, salTbl, schemaContainer);
+            }
+        });
+    </script>
+</body>
+</html>
